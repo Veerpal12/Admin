@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Admin Panel - Manage Drivers & Students</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; max-width: 800px; margin: auto; background-color: #f9f9f9; }
+    input, button { padding: 10px; margin: 5px 0; width: 100%; font-size: 16px; }
+    h2 { text-align: center; }
+    .section { border: 1px solid #ccc; padding: 15px; margin: 20px 0; border-radius: 8px; background: #fff; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+    .btn-small { padding: 5px 10px; }
+  </style>
+</head>
+<body>
+  <h2>Admin Panel</h2>
+
+  <div>
+    <input type="email" id="adminEmail" placeholder="Admin Email" />
+    <input type="password" id="adminPass" placeholder="Admin Password" />
+    <button onclick="adminLogin()">Login</button>
+    <p id="loginError" style="color:red;"></p>
+  </div>
+
+  <div id="adminPanel" style="display:none;">
+    <button onclick="adminLogout()">Logout</button>
+
+    <div class="section">
+      <h3>Add Driver</h3>
+      <input type="text" id="newDriverId" placeholder="Driver ID" />
+      <input type="password" id="newDriverPass" placeholder="Password" />
+      <input type="text" id="newDriverRoute" placeholder="Route (e.g. buses/bus1)" />
+      <button onclick="createDriver()">Add Driver</button>
+      <p id="driverMsg"></p>
+    </div>
+
+    <div class="section">
+      <h3>Add Student</h3>
+      <input type="text" id="newStudentId" placeholder="Student ID" />
+      <input type="password" id="newStudentPass" placeholder="Password" />
+      <button onclick="createStudent()">Add Student</button>
+      <p id="studentMsg"></p>
+    </div>
+
+    <div class="section">
+      <h3>Drivers List</h3>
+      <table id="driversTable">
+        <thead>
+          <tr><th>Driver ID</th><th>Route</th><th>Action</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="section">
+      <h3>Students List</h3>
+      <table id="studentsTable">
+        <thead>
+          <tr><th>Student ID</th><th>Action</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyA01RW_-AK7DzZp9sd92GDZpExIVvMVbBY",
+      authDomain: "ringasbustracker.firebaseapp.com",
+      databaseURL: "https://ringasbustracker-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "ringasbustracker",
+      storageBucket: "ringasbustracker.firebasestorage.app",
+      messagingSenderId: "894338476193",
+      appId: "1:894338476193:web:125d89e35d8ada1822a8e0"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.database();
+
+    function adminLogin() {
+      const email = document.getElementById("adminEmail").value.trim();
+      const password = document.getElementById("adminPass").value.trim();
+
+      auth.signInWithEmailAndPassword(email, password)
+        .then(() => {
+          document.getElementById("adminPanel").style.display = "block";
+          loadUsers();
+        })
+        .catch(err => {
+          document.getElementById("loginError").innerText = err.message;
+        });
+    }
+
+    function adminLogout() {
+      auth.signOut().then(() => location.reload());
+    }
+
+    function loadUsers() {
+      const driversTable = document.querySelector("#driversTable tbody");
+      const studentsTable = document.querySelector("#studentsTable tbody");
+      driversTable.innerHTML = "";
+      studentsTable.innerHTML = "";
+
+      db.ref("drivers").once("value", snapshot => {
+        const data = snapshot.val();
+        for (let id in data) {
+          driversTable.innerHTML += `<tr>
+            <td>${id}</td>
+            <td>${data[id].route}</td>
+            <td><button class='btn-small' onclick="deleteUser('drivers','${id}')">Delete</button></td>
+          </tr>`;
+        }
+      });
+
+      db.ref("students").once("value", snapshot => {
+        const data = snapshot.val();
+        for (let id in data) {
+          studentsTable.innerHTML += `<tr>
+            <td>${id}</td>
+            <td><button class='btn-small' onclick="deleteUser('students','${id}')">Delete</button></td>
+          </tr>`;
+        }
+      });
+    }
+
+    function deleteUser(role, id) {
+      if (!confirm(Are you sure to delete ${role.slice(0,-1)}: ${id}?)) return;
+      db.ref(${role}/${id}).remove()
+        .then(() => {
+          alert("Deleted from database. Please delete from Firebase Auth manually if needed.");
+          loadUsers();
+        });
+    }
+
+    function createDriver() {
+      const id = document.getElementById("newDriverId").value.trim();
+      const pass = document.getElementById("newDriverPass").value.trim();
+      const route = document.getElementById("newDriverRoute").value.trim();
+
+      if (!id || !pass || !route) return alert("Fill all driver fields");
+
+      const email = id + "@busapp.com";
+      auth.createUserWithEmailAndPassword(email, pass)
+        .then(() => {
+          db.ref("drivers/" + id).set({ route });
+          alert("Driver added");
+          document.getElementById("newDriverId").value = "";
+          document.getElementById("newDriverPass").value = "";
+          document.getElementById("newDriverRoute").value = "";
+          loadUsers();
+        })
+        .catch(err => alert(err.message));
+    }
+
+    function createStudent() {
+      const id = document.getElementById("newStudentId").value.trim();
+      const pass = document.getElementById("newStudentPass").value.trim();
+      if (!id || !pass) return alert("Fill student ID and password");
+
+      const email = id + "@studentapp.com";
+      auth.createUserWithEmailAndPassword(email, pass)
+        .then(() => {
+          db.ref("students/" + id).set({ createdAt: Date.now() });
+          alert("Student added");
+          document.getElementById("newStudentId").value = "";
+          document.getElementById("newStudentPass").value = "";
+          loadUsers();
+        })
+        .catch(err => alert(err.message));
+    }
+  </script>
+</body>
+</html>
